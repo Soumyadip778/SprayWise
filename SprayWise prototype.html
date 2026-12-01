@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>SprayWise prototype</title>
+<style>
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);
+--bg:#f3f6f2;--card:#fff;--ink:#16221b;--mute:#5d6b62;--line:#d8e0d9;--accent:#1f6b4a;--onacc:#fff;--green:#2e8b57;--amber:#c98a00;--red:#c93c3c;--grey:#7b848c;--tint:#e8f0ea}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#101914;--card:#18241d;--ink:#e8f0ea;--mute:#9fb0a5;--line:#2b3b31;--accent:#5fc08f;--onacc:#0c1a12;--green:#4fbf82;--amber:#e3b13a;--red:#e86a6a;--grey:#97a1a8;--tint:#1f2e25}}
+:root[data-theme="dark"]{--bg:#101914;--card:#18241d;--ink:#e8f0ea;--mute:#9fb0a5;--line:#2b3b31;--accent:#5fc08f;--onacc:#0c1a12;--green:#4fbf82;--amber:#e3b13a;--red:#e86a6a;--grey:#97a1a8;--tint:#1f2e25}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*,*::before,*::after{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+.wrap{max-width:760px;margin:0 auto;padding:14px 14px 48px}
+h1{font-size:1.5rem;margin:0}h2{font-size:1.1rem;margin:0 0 8px}p{margin:0 0 8px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.sub{color:var(--mute);font-size:.9rem}
+.demo{background:var(--tint);border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:.85rem;margin:10px 0}
+.tabs{display:flex;gap:6px;margin:12px 0}
+.tabs button{flex:1}
+button,select,input{font:inherit;color:inherit}
+button{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:9px 12px;cursor:pointer}
+button.on,button.pri{background:var(--accent);color:var(--onacc);border-color:var(--accent);font-weight:600}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
+input[type=text]{width:100%;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--card)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin-bottom:12px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.chip{font-size:.85rem;padding:5px 9px;border-radius:99px}
+.sw{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:10px;border-radius:8px;margin-bottom:8px;border-left:8px solid var(--grey);background:var(--tint)}
+.sw.green{border-color:var(--green)}.sw.amber{border-color:var(--amber)}.sw.red{border-color:var(--red)}
+.sw b{font-size:1.05rem}.sw small{display:block;color:var(--mute)}
+.badge{font-weight:700;font-size:.85rem;white-space:nowrap}
+.badge.green{color:var(--green)}.badge.amber{color:var(--amber)}.badge.red{color:var(--red)}.badge.grey{color:var(--grey)}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:.92rem}td,th{padding:7px 8px;border-bottom:1px solid var(--line);text-align:left}
+code{font-size:.78rem;word-break:break-all}
+.pill{display:inline-block;padding:2px 8px;border-radius:99px;font-size:.8rem;background:var(--tint);border:1px solid var(--line)}
+input[type=range]{width:100%;accent-color:var(--accent)}
+.hide{display:none}
+</style>
+</head>
+<body>
+<div class="wrap">
+ <div class="top"><div><h1>SprayWise</h1><div class="sub">Tell us what you sprayed. See where you can sell.</div></div>
+  <label class="row"><input type="checkbox" id="off"> Offline mode</label></div>
+ <div class="demo">Prototype with sample data. Product, label-claim and residue-limit entries are illustrative and not regulatory advice. Voice and photo reading are simulated here.</div>
+ <div class="tabs" role="tablist"><button class="on" data-t="farmer">Farmer</button><button data-t="fpo">FPO lots</button><button data-t="trace">Records</button></div>
+ <div id="view"></div>
+</div>
+<script>
+const COUNTRIES=["EU","UAE","USA","India"];
+const PRODUCTS=[
+ {name:"Hamla 550",alias:["hamla"],ing:["chlorpyrifos 50%","cypermethrin 5%"],keys:["chlorpyrifos","cypermethrin"],form:"EC",claim:{brinjal:true,turmeric:false,ginger:false},phi:{brinjal:7}},
+ {name:"Azoxystrobin 18.2% + Difenoconazole 11.4% SC",alias:["azoxy","difeno","azoxystrobin"],ing:["azoxystrobin 18.2%","difenoconazole 11.4%"],keys:["azoxystrobin","difenoconazole"],form:"SC",claim:{turmeric:true},phi:{turmeric:14}},
+ {name:"Mancozeb 75% WP",alias:["mancozeb"],ing:["mancozeb 75%"],keys:["mancozeb"],form:"WP",claim:{ginger:true,turmeric:true},phi:{ginger:21,turmeric:21}},
+ {name:"Imidacloprid 17.8% SL",alias:["imidacloprid","imida"],ing:["imidacloprid 17.8%"],keys:["imidacloprid"],form:"SL",claim:{brinjal:true},phi:{brinjal:5}}
+];
+/* sample residue-rule status per active ingredient and market; a missing entry means no rule on file */
+const MRL={chlorpyrifos:{EU:"banned",UAE:"ok",USA:"ok",India:"ok"},cypermethrin:{EU:"ok",UAE:"ok",USA:"ok",India:"ok"},
+ azoxystrobin:{EU:"ok",USA:"ok",India:"ok"},difenoconazole:{EU:"ok",USA:"ok",India:"ok"},
+ mancozeb:{UAE:"ok",India:"ok"},imidacloprid:{India:"ok",USA:"ok"}};
+const CROPS={turmeric:["turmeric","haldi"],ginger:["ginger","ada"],brinjal:["brinjal","baingan","eggplant"]};
+const LOTS=[
+ {id:"LOT-101",crop:"Turmeric",kg:800,src:[["Farmer A",{EU:"green",UAE:"green",USA:"green"}],["Farmer B",{EU:"green",UAE:"green",USA:"amber"}],["Farmer C",{EU:"green",UAE:"green",USA:"green"}]]},
+ {id:"LOT-102",crop:"Ginger",kg:600,src:[["Farmer D",{EU:"grey",UAE:"green",USA:"grey"}],["Farmer E",{EU:"green",UAE:"green",USA:"green"}]]},
+ {id:"LOT-103",crop:"Brinjal",kg:450,src:[["Farmer F",{EU:"red",UAE:"green",USA:"green"}],["Farmer G",{EU:"green",UAE:"green",USA:"green"}]]}];
+const RANK={green:0,grey:1,amber:2,red:3};
+const LBL={green:"Likely OK",amber:"Wait or off-label",red:"Not allowed",grey:"Unknown"};
+const S={tab:"farmer",step:"input",text:"",draft:null,rec:null,wait:0,queue:[],log:[],photo:null,verify:"",demo:false};
+const $=s=>document.querySelector(s);
+const esc=t=>String(t).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const off=()=>$("#off").checked;
+function parse(t){const l=t.toLowerCase();let crop=null;for(const k in CROPS)if(CROPS[k].some(w=>l.includes(w)))crop=k;
+ const prod=PRODUCTS.find(p=>p.alias.some(a=>l.includes(a)));
+ let ago=0;const m=l.match(/(\d+)\s*days?\s*ago/);if(m)ago=+m[1];else if(l.includes("yesterday"))ago=1;
+ const d=l.match(/(\d+(\.\d+)?)\s*(ml|g|litre|l)\b/);return{crop,prod,ago,dose:d?d[0]:"not said"}}
+function evalC(p,crop,c,days){
+ if(p.unverified)return{s:"grey",why:"AI-read label, not yet verified by an agronomist"};
+ const bad=p.keys.find(k=>MRL[k]&&MRL[k][c]==="banned");if(bad)return{s:"red",why:bad+" is not approved in "+c};
+ if(p.claim[crop]===false)return{s:"amber",why:"Not registered for "+crop+". A strict default limit may apply"};
+ const miss=p.keys.find(k=>!MRL[k]||!MRL[k][c]);const phi=p.phi[crop];
+ if(p.claim[crop]===undefined||phi===undefined)return{s:"grey",why:"No label claim or waiting period on file for "+crop};
+ if(miss)return{s:"grey",why:"No residue rule on file for "+miss+" in "+c};
+ if(days<phi)return{s:"amber",why:"Wait "+(phi-days)+" more day"+(phi-days>1?"s":"")+" (label waiting period "+phi+" days)"};
+ return{s:"green",why:"Waiting period of "+phi+" days has passed"}}
+async function sha(t){try{const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(t));return[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("")}catch(e){let h=5381;for(const ch of t)h=((h<<5)+h+ch.charCodeAt(0))>>>0;return h.toString(16).padStart(64,"0")}}
+function dstr(n){const d=new Date();d.setDate(d.getDate()+n);return d.toLocaleDateString("en-IN",{day:"numeric",month:"short",year:"numeric"})}
+function badge(s){return'<span class="badge '+s+'">'+LBL[s]+'</span>'}
+function render(){document.querySelectorAll(".tabs button").forEach(b=>b.classList.toggle("on",b.dataset.t===S.tab));
+ $("#view").innerHTML=S.tab==="farmer"?farmer():S.tab==="fpo"?fpo():trace()}
+function farmer(){
+ if(S.step==="input")return`<div class="card"><h2>What did you spray?</h2>
+ <p class="sub">Type it, or tap a sample. The mic is simulated in this prototype.</p>
+ <input type="text" id="tx" value="${esc(S.text)}" placeholder="Today I sprayed Hamla 550 on turmeric, 40 ml" aria-label="Spray details">
+ <div class="row" style="margin:10px 0"><button id="mic">Speak (simulated)</button><button class="pri" id="go">Check</button></div>
+ <div class="row">${["Today I sprayed Hamla 550 on turmeric, 40 ml","3 days ago I sprayed Hamla on brinjal, 30 ml","Yesterday Azoxystrobin on turmeric, 25 ml","Today I sprayed Roket on ginger, 20 ml"].map(x=>'<button class="chip" data-s="'+esc(x)+'">'+esc(x.slice(0,34))+'…</button>').join("")}</div>
+ <p class="sub" style="margin-top:10px">Weather (sample): rain likely in about 4 hours. Delay spraying if you can. The product label always comes first.</p></div>${S.queue.length?'<div class="card"><b>Waiting to sync:</b> '+S.queue.length+' record(s) saved on this phone.</div>':""}`;
+ if(S.step==="confirm"){const d=S.draft;return`<div class="card"><h2>Is this correct?</h2>
+ <p><b>${esc(d.prod.name)}</b> on <b>${esc(d.crop)}</b>, sprayed ${d.ago?d.ago+" day(s) ago":"today"}, dose ${esc(d.dose)}.</p>
+ <p class="sub">Active ingredients: ${d.prod.ing.map(esc).join(", ")}</p>
+ <div class="row"><button class="pri" id="yes">Yes, save</button><button id="no">No, change</button></div></div>`}
+ if(S.step==="unknown"){return`<div class="card"><h2>We don’t know this product yet</h2>
+ <p>“${esc(S.text)}” is not in our list. Upload a photo of the pack and we will read the label.</p>
+ ${S.photo?'<p class="pill">Reading the label… (simulated)</p>':""}
+ <div class="row"><button class="pri" id="ph">${off()?"Save photo for later":"Use a sample pack photo"}</button><button id="no">Back</button></div>
+ ${off()?'<p class="sub">You are offline. The photo is kept on this phone and checked when you are online. Result stays Unknown until then.</p>':""}</div>`}
+ if(S.step==="photo"){return`<div class="card"><h2>We read this from the pack</h2>
+ <p><b>${esc(S.draft.prod.name)}</b> (${S.draft.prod.ing.join(", ")}, ${S.draft.prod.form})</p>
+ <p class="sub">AI-read and unverified. Please confirm it matches the label.</p>
+ <div class="row"><button class="pri" id="yes">Yes, matches</button><button id="no">No, retake</button></div></div>`}
+ const r=S.rec;const days=r.ago+S.wait;const phi=r.prod.phi[r.crop];
+ return`<div class="card"><h2>${esc(r.prod.name)} on ${esc(r.crop)}</h2>
+ <p class="sub">${r.prod.ing.join(", ")} ${r.prod.unverified?'<span class="pill">AI-read, unverified</span>':""} ${r.pending?'<span class="pill">Saved offline, will sync</span>':""}</p>
+ <p>${phi!==undefined?"Earliest safe harvest by label: <b>"+dstr(phi-r.ago)+"</b>":"Waiting period not on file. Check the label."}</p>
+ <label>If you harvest in <b>${S.wait}</b> day(s):<input type="range" id="sl" min="0" max="30" value="${S.wait}"></label></div>
+ <h2>Where can you sell?</h2>${COUNTRIES.map(c=>{const e=evalC(r.prod,r.crop,c,days);return`<div class="sw ${e.s}"><div><b>${c==="India"?"India (local market)":c}</b><small>${esc(e.why)}</small></div>${badge(e.s)}</div>`}).join("")}
+ <p class="sub">Unknown means we lack the data. We never treat missing data as safe. Test in a lab before shipping to strict markets.</p>
+ <button id="again">Log another spray</button>`}
+function fpo(){const m=S.mk||"EU";const rows=LOTS.map(l=>{const w=l.src.reduce((a,x)=>RANK[x[1][m]]>RANK[a[1][m]]?x:a);return{l,w,s:w[1][m]}});
+ const inv=[];rows.forEach(r=>r.l.src.forEach(x=>{if(x[1][m]!=="green")inv.push(r.l.id+" / "+x[0]+": "+LBL[x[1][m]])}));
+ return`<div class="card"><h2>Lots ready for export</h2><label>Market <select id="mk">${COUNTRIES.slice(0,3).map(c=>'<option '+(c===m?"selected":"")+'>'+c+'</option>').join("")}</select></label>
+ <div class="scroll"><table><tr><th>Lot</th><th>Crop</th><th>Kg</th><th>Worst source lot</th><th>Status</th></tr>${rows.map(r=>`<tr><td>${r.l.id}</td><td>${r.l.crop}</td><td>${r.l.kg}</td><td>${r.w[0]}</td><td>${badge(r.s)}</td></tr>`).join("")}</table></div>
+ <p class="sub">A lot takes the status of its worst source lot. We do not average, because an average can hide a high-residue source.</p></div>
+ <div class="card"><h2>Source lots to investigate</h2>${inv.length?"<ul>"+inv.map(i=>"<li>"+esc(i)+"</li>").join("")+"</ul>":"<p>None for this market.</p>"}
+ <p class="sub">These are leads for confirmatory testing, not proof of fault.</p></div>`}
+function trace(){return`<div class="card"><h2>Spray records</h2>${S.log.length?'<div class="scroll"><table><tr><th>#</th><th>Record</th><th>Hash</th></tr>'+S.log.map((x,i)=>`<tr><td>${i+1}</td><td>${esc(x.txt)}</td><td><code>${x.hash.slice(0,12)}</code></td></tr>`).join("")+"</table></div>":"<p>No records yet. Log a spray on the Farmer tab.</p>"}
+ <div class="row" style="margin-top:10px"><button class="pri" id="vf">Check records are intact</button><button id="tp">Edit record 1 (test)</button></div>
+ <p id="vr"><b>${esc(S.verify)}</b></p>
+ <p class="sub">Each record is linked to the one before it, so a later edit is detected. This shows tampering, it does not prove the first entry was true.</p></div>`}
+async function commit(d,pending){const txt=d.prod.name+" on "+d.crop+", "+(d.ago?d.ago+" days ago":"today")+", "+d.dose;
+ const prev=S.log.length?S.log[S.log.length-1].hash:"genesis";const rec={txt,prev};rec.hash=await sha(prev+txt);S.log.push(rec);
+ S.rec={prod:d.prod,crop:d.crop,ago:d.ago,pending};S.wait=0;S.step="result";if(pending)S.queue.push(txt);render()}
+document.addEventListener("click",async e=>{const t=e.target.closest("button");if(!t)return;
+ if(t.dataset.t){S.tab=t.dataset.t;return render()}
+ if(t.dataset.s){S.text=t.dataset.s;return render()}
+ if(t.id==="mic"){S.text="Today I sprayed Hamla 550 on turmeric, 40 ml";return render()}
+ if(t.id==="go"){S.text=$("#tx").value;const p=parse(S.text);
+  if(!p.prod){S.step="unknown";S.photo=null;return render()}
+  if(!p.crop){alert("Please say the crop: turmeric, ginger or brinjal.");return}
+  S.draft={prod:p.prod,crop:p.crop,ago:p.ago,dose:p.dose};S.step="confirm";return render()}
+ if(t.id==="no"){S.step="input";return render()}
+ if(t.id==="yes"){return commit(S.draft,off())}
+ if(t.id==="ph"){if(off()){S.queue.push("Photo of "+S.text);S.step="input";S.text="";render();return}
+  S.photo=true;render();setTimeout(()=>{const p=parse(S.text);S.draft={prod:{name:"Sample pack (profenophos 50% EC)",ing:["profenophos 50%"],keys:["profenophos"],form:"EC",claim:{},phi:{},unverified:true},crop:p.crop||"ginger",ago:p.ago,dose:p.dose};S.step="photo";render()},1200);return}
+ if(t.id==="again"){S.step="input";S.text="";return render()}
+ if(t.id==="vf"||t.id==="tp"){if(t.id==="tp"&&S.log.length){S.log[0].txt+=" (edited)"}
+  let prev="genesis",ok=true;for(const x of S.log){if(await sha(prev+x.txt)!==x.hash){ok=false;break}prev=x.hash}
+  S.verify=!S.log.length?"No records to check.":ok?"Records intact.":"Records changed after saving.";return render()}});
+document.addEventListener("input",e=>{if(e.target.id==="sl"){S.wait=+e.target.value;render()}});
+document.addEventListener("change",e=>{if(e.target.id==="mk"){S.mk=e.target.value;render()}
+ if(e.target.id==="off"&&!off()&&S.queue.length){S.queue=[];if(S.rec)S.rec.pending=false;alert("Back online. Saved records are synced.")}render()});
+render();
+</script>
+</body>
+</html>
